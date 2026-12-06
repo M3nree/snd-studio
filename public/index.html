@@ -503,10 +503,22 @@ const SF_NAMES = [...new Set(Object.values(SAMPLE_SET).map(v => v.sf))];
 const sfState = new Map(); // sfName -> {status, json, notes: Map}
 function sfUrl(sf){ return 'soundfonts/' + sf + '-mp3.js'; }
 function parseSoundfont(text){
-  const start = text.indexOf('] = {');
+  // звуковой шрифт может быть в формате:
+  //   name = {...}  |  MIDI.Soundfont.name = {...}  |  name] = {...}
+  // и значения-ключи в конце объекта могут содержать trailing comma (валидно для JS, не для JSON)
+  const DQ = String.fromCharCode(34), SQ = String.fromCharCode(39);
+  let start = -1;
+  const re = /=\s*\{/g; let m;
+  while ((m = re.exec(text))){
+    const after = text.slice(m.index + m[0].length).trimStart();
+    if (after.charAt(0) === DQ || after.charAt(0) === SQ){ start = m.index + m[0].length - 1; break; }
+  }
+  if (start < 0) start = text.indexOf('{');
   if (start < 0) throw new Error('Некорректный звукосемпл');
   const end = text.lastIndexOf('}');
-  return JSON.parse(text.slice(start + 4, end + 1));
+  let body = text.slice(start, end + 1);
+  body = body.replace(/,\s*([}\]])/g, '$1');   // убираем trailing commas
+  return JSON.parse(body);
 }
 function startSampleLoad(sf){
   let st = sfState.get(sf);
