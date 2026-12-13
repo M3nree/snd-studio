@@ -232,7 +232,7 @@ textarea{resize:vertical;line-height:1.5;}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.0.5</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.1.0</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -394,7 +394,6 @@ function redo(){
 
 /* ============================================================= audio */
 let audioCtx = null, master = null;
-let reverbNode = null, reverbGain = null;
 const noiseCache = new WeakMap();
 const activeSources = new Set();
 const customNoteActive = new Map();
@@ -415,52 +414,9 @@ function createMaster(ctx){
   comp.connect(g); g.connect(ctx.destination);
   return comp;
 }
-
-function createReverb(ctx){
-  try {
-    const convolver = ctx.createConvolver();
-    const rate = ctx.sampleRate;
-    const length = Math.floor(rate * 2.4);
-    const impulse = ctx.createBuffer(2, length, rate);
-    for (let ch = 0; ch < 2; ch++){
-      const data = impulse.getChannelData(ch);
-      // ранние отражения (early reflections)
-      const erDelays = [0.012, 0.019, 0.027, 0.038, 0.051, 0.067];
-      for (const d of erDelays){
-        const idx = Math.floor(d * rate);
-        if (idx < length) data[idx] += (Math.random() * 2 - 1) * 0.35 * (ch === 0 ? 1 : 0.8);
-      }
-      // основной хвост (late reverb)
-      for (let i = 0; i < length; i++){
-        const t = i / length;
-        const env = Math.pow(1 - t, 2.8);
-        data[i] += (Math.random() * 2 - 1) * env * 0.22;
-      }
-      // высокочастотное затухание (air absorption)
-      let lp = 0;
-      for (let i = 0; i < length; i++){
-        const x = data[i];
-        lp = lp * 0.85 + x * 0.15;
-        data[i] = lp * 0.6 + x * 0.4;
-      }
-    }
-    convolver.buffer = impulse;
-    const rvb = ctx.createGain(); rvb.gain.value = 0.22;
-    convolver.connect(rvb); rvb.connect(ctx.destination);
-    const send = ctx.createGain(); send.gain.value = 0.2;
-    send.connect(convolver);
-    return { convolver, rvb, send };
-  } catch(e){
-    return null;
-  }
-}
 function getMaster(){
   const ctx = ac();
   if (!master) master = createMaster(ctx);
-  if (!reverbNode && !reverbGain){
-    const r = createReverb(ctx);
-    if (r){ reverbNode = r.send; reverbGain = r.rvb; }
-  }
   return master;
 }
 function getNoise(ctx, dur){
@@ -502,25 +458,19 @@ const SAMPLE_SET = {
 const SF_NAMES = [...new Set(Object.values(SAMPLE_SET).map(v => v.sf))];
 const sfState = new Map(); // sfName -> {status, json, notes: Map}
 function sfUrl(sf){ return 'soundfonts/' + sf + '-mp3.js'; }
+/* Звуковые сэмплы отключены: их формат этим парсером не читается (всегда ошибка),
+   а загрузка тянула ~24 МБ и подтормаживала сайт. Инструменты играют на синтезе.
+   Если когда-нибудь понадобятся сэмплы — поставить true после починки parseSoundfont. */
+const SAMPLES_ENABLED = false;
+const SF_DISABLED = { status: 'error', json: null, notes: new Map() };
 function parseSoundfont(text){
-  // звуковой шрифт может быть в формате:
-  //   name = {...}  |  MIDI.Soundfont.name = {...}  |  name] = {...}
-  // и значения-ключи в конце объекта могут содержать trailing comma (валидно для JS, не для JSON)
-  const DQ = String.fromCharCode(34), SQ = String.fromCharCode(39);
-  let start = -1;
-  const re = /=\s*\{/g; let m;
-  while ((m = re.exec(text))){
-    const after = text.slice(m.index + m[0].length).trimStart();
-    if (after.charAt(0) === DQ || after.charAt(0) === SQ){ start = m.index + m[0].length - 1; break; }
-  }
-  if (start < 0) start = text.indexOf('{');
+  const start = text.indexOf('] = {');
   if (start < 0) throw new Error('Некорректный звукосемпл');
   const end = text.lastIndexOf('}');
-  let body = text.slice(start, end + 1);
-  body = body.replace(/,\s*([}\]])/g, '$1');   // убираем trailing commas
-  return JSON.parse(body);
+  return JSON.parse(text.slice(start + 4, end + 1));
 }
 function startSampleLoad(sf){
+  if (!SAMPLES_ENABLED) return SF_DISABLED;
   let st = sfState.get(sf);
   if (st) return st;
   sfState.set(sf, st = { status: 'loading', json: null, notes: new Map() });
@@ -536,6 +486,7 @@ function startSampleLoad(sf){
 const SF_NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function sfMidiName(midi){ return SF_NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1); }
 async function getSampleBuffer(sf, midiNum, ctx){
+  if (!SAMPLES_ENABLED) return null;
   const st = startSampleLoad(sf);
   if (st.status !== 'ready') return null;         // ещё грузится — играет синтезапасной
   const name = sfMidiName(midiNum);
@@ -557,54 +508,32 @@ const sampleUse = { hits: 0, misses: 0 };          // телеметрия (дл
 /* --- гитары: физическая модель щипковой струны (Karplus-Strong), рендер в JS --- */
 let ksCache = new Map();
 function ksRenderJS(inst, freq, durSec, sr){
-  const len = Math.floor(sr * Math.min(5.0, durSec + 0.5));
+  const len = Math.floor(sr * Math.min(4.5, durSec + 0.35));
   const D = Math.max(2, Math.round(sr / freq));        // период струны
   const out = new Float32Array(len);
   const bright = Math.min(1, Math.max(0, inst.bright ?? 0.6));
   const passes = Math.max(1, Math.min(90, durSec * freq));
-  const gain = Math.pow(10, -2.5 / passes);            // −50 дБ к моменту конца ноты (дольше звучит)
-  const a = 0.35 + 0.18 * bright;                      // ярче = меньше сглаживания
-  // щипок: первые D сэмплов — шум с формой (не просто белый шум)
-  for (let n = 0; n < D && n < len; n++){
-    const env = 1 - n / D;
-    out[n] = (Math.random() * 2 - 1) * env * (0.6 + 0.4 * bright);
-  }
+  const gain = Math.pow(10, -3 / passes);              // −60 дБ к моменту конца ноты
+  const a = 0.3 + 0.2 * bright;                        // ярче = меньше сглаживания (ближе к 0.5)
   let prevDelayed = 0;
-  for (let n = D; n < len; n++){
+  for (let n = 0; n < len; n++){
+    if (n < D){ out[n] = Math.random() * 2 - 1; continue; } // щипок: первые D сэмплов — шум
     const y = (out[n - D] + prevDelayed) * a * gain;
     prevDelayed = out[n - D];
     out[n] = y;
   }
-  // DC-блокировка
-  let px = 0, py = 0;
+  let px = 0, py = 0;                                  // DC-блокировка
   for (let n = 0; n < len; n++){
     const x = out[n];
     py = x - px + 0.995 * py; px = x; out[n] = py * 0.95;
   }
-  // body resonance: добавляем резонанс корпуса гитары
-  const bodyFreq = Math.min(220, freq * 0.5);
-  const bodyQ = 4;
-  let z1 = 0, z2 = 0;
-  const w = 2 * Math.PI * bodyFreq / sr;
-  const cosw = Math.cos(w);
-  const alpha = Math.sin(w) / (2 * bodyQ);
-  const b0 = alpha, b1 = 0, b2 = -alpha;
-  const a0 = 1 + alpha, a1 = -2 * cosw, a2 = 1 - alpha;
-  for (let n = 0; n < len; n++){
-    const x = out[n] * 0.15; // тихий слой корпуса
-    const y = (b0 / a0) * x + (b1 / a0) * z1 + (b2 / a0) * z2 - (a1 / a0) * (z1 > 0 ? 0 : 0);
-    // упрощённый one-pole
-    z2 = z1; z1 = x;
-    out[n] += (z1 - z2) * 0.08;
-  }
   if (inst.id === 'gtr_electric'){                     // перегруз электрогитары
-    for (let n = 0; n < len; n++) out[n] = Math.tanh(3.2 * out[n]) * 0.55;
+    for (let n = 0; n < len; n++) out[n] = Math.tanh(2.8 * out[n]) * 0.6;
   }
-  // нормализация
-  let peak = 0;
+  let peak = 0;                                        // нормализация
   for (let n = 0; n < len; n++) peak = Math.max(peak, Math.abs(out[n]));
   if (peak > 0){
-    const k = 0.82 / peak;
+    const k = 0.85 / peak;
     for (let n = 0; n < len; n++) out[n] *= k;
   }
   const buf = ctx.createBuffer(1, len, sr);
@@ -627,19 +556,11 @@ SYNTHS.pluck = function(ctx, dest, t, f, dur, vol, inst, note){
   }
   if (buf){
     const src = ctx.createBufferSource(); src.buffer = buf;
-    if (bufferDetuneSupported) src.detune.value = (Math.random() - 0.5) * 4;
-    const playDur = Math.min(buf.duration, d + 0.12);
+    const playDur = Math.min(buf.duration, d + 0.1);
     const g = ctx.createGain();
-    const gv = Math.max(0.0001, vol);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(gv, t + 0.004);
-    g.gain.setValueAtTime(gv, t + Math.max(0.001, playDur - 0.04));
-    g.gain.linearRampToValueAtTime(0.0001, t + playDur);
+    g.gain.setValueAtTime(1, t + Math.max(0.001, playDur - 0.03));
+    g.gain.linearRampToValueAtTime(0, t + playDur);
     src.connect(g); g.connect(dest);
-    if (reverbNode && Math.random() < 0.2){
-      const sg = ctx.createGain(); sg.gain.value = gv * 0.14;
-      src.connect(sg); sg.connect(reverbNode);
-    }
     trackSource(src); src.start(t); src.stop(t + playDur + 0.02);
     return;
   }
@@ -651,9 +572,9 @@ SYNTHS.pluck = function(ctx, dest, t, f, dur, vol, inst, note){
   lp.frequency.setValueAtTime(Math.min(16000, f * (4 + bright * 16)), t);
   lp.frequency.exponentialRampToValueAtTime(Math.max(180, f * 1.6), t + Math.min(d, 0.9));
   lp.Q.value = 0.9; lp.connect(g);
-  const o1 = ctx.createOscillator(); o1.type = inst.wave || 'triangle'; o1.frequency.value = f; if (bufferDetuneSupported) o1.detune.value = (Math.random()-0.5)*3;
-  const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = f * 1.006; if (bufferDetuneSupported) o2.detune.value = (Math.random()-0.5)*2;
-  const g2 = ctx.createGain(); g2.gain.value = 0.28;
+  const o1 = ctx.createOscillator(); o1.type = inst.wave || 'triangle'; o1.frequency.value = f;
+  const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = f * 1.006;
+  const g2 = ctx.createGain(); g2.gain.value = 0.3;
   o1.connect(lp); o2.connect(g2); g2.connect(lp);
   const ns = ctx.createBufferSource(); ns.buffer = getNoise(ctx, 0.1);
   const nf = ctx.createBiquadFilter(); nf.type = 'bandpass';
@@ -666,10 +587,6 @@ SYNTHS.pluck = function(ctx, dest, t, f, dur, vol, inst, note){
   g.gain.setValueAtTime(0.0001, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.006);
   g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.0008), t + d);
-  if (reverbNode && Math.random() < 0.15){
-    const sg = ctx.createGain(); sg.gain.value = vol * 0.1;
-    g.connect(sg); sg.connect(reverbNode);
-  }
   trackSource(o1); o1.start(t); o1.stop(t + d + 0.05);
   trackSource(o2); o2.start(t); o2.stop(t + d + 0.05);
 };
@@ -678,110 +595,71 @@ SYNTHS.kick = function(ctx, dest, t, f, dur, vol){
   const out = ctx.createGain(); out.gain.value = 1; out.connect(dest);
   const ws = ctx.createWaveShaper();                    // сатурейшн для панча
   const NC = 512, curve = new Float32Array(NC);
-  for (let i = 0; i < NC; i++){ const x = (i / (NC - 1)) * 2 - 1; curve[i] = Math.tanh(2.6 * x); }
+  for (let i = 0; i < NC; i++){ const x = (i / (NC - 1)) * 2 - 1; curve[i] = Math.tanh(2.2 * x); }
   ws.curve = curve; ws.connect(out);
-  // суб-бас слой (глубина)
-  const sub = ctx.createOscillator(); sub.type = 'sine';
-  sub.frequency.setValueAtTime(55 * r, t);
-  sub.frequency.exponentialRampToValueAtTime(32 * r, t + 0.12);
-  const sg = ctx.createGain();
-  sg.gain.setValueAtTime(0.0001, t);
-  sg.gain.linearRampToValueAtTime(vol * 0.7, t + 0.003);
-  sg.gain.exponentialRampToValueAtTime(vol * 0.25, t + 0.15);
-  sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-  sub.connect(sg); sg.connect(ws);
-  trackSource(sub); sub.start(t); sub.stop(t + 0.55);
-  // тело бочки
-  const o = ctx.createOscillator(); o.type = 'sine';
-  o.frequency.setValueAtTime(160 * r, t);
-  o.frequency.exponentialRampToValueAtTime(52 * r, t + 0.06);
-  o.frequency.exponentialRampToValueAtTime(40 * r, t + 0.35);
+  const o = ctx.createOscillator(); o.type = 'sine';    // тело бочки
+  o.frequency.setValueAtTime(180 * r, t);
+  o.frequency.exponentialRampToValueAtTime(46 * r, t + 0.075);
+  o.frequency.exponentialRampToValueAtTime(38 * r, t + 0.4);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(vol * 1.2, t + 0.003);
-  g.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.09);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+  g.gain.linearRampToValueAtTime(vol * 1.15, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(vol * 0.4, t + 0.11);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
   o.connect(g); g.connect(ws);
   trackSource(o); o.start(t); o.stop(t + 0.5);
-  // щелчок (click)
-  const ck = ctx.createBufferSource(); ck.buffer = getNoise(ctx, 0.015);
-  const cf = ctx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 2800 * Math.min(2, r);
+  const ck = ctx.createBufferSource(); ck.buffer = getNoise(ctx, 0.02); // «щелчок» бички
+  const cf = ctx.createBiquadFilter(); cf.type = 'highpass'; cf.frequency.value = 3200 * Math.min(2, r);
   const cg = ctx.createGain();
-  cg.gain.setValueAtTime(vol * 0.65, t);
-  cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+  cg.gain.setValueAtTime(vol * 0.5, t);
+  cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.014);
   ck.connect(cf); cf.connect(cg); cg.connect(dest);
-  trackSource(ck); ck.start(t); ck.stop(t + 0.02);
-  // реверб для глубины
-  if (reverbNode && Math.random() < 0.3){
-    const sg2 = ctx.createGain(); sg2.gain.value = vol * 0.08;
-    out.connect(sg2); sg2.connect(reverbNode);
-  }
+  trackSource(ck); ck.start(t); ck.stop(t + 0.03);
 };
 SYNTHS.snare = function(ctx, dest, t, f, dur, vol){
   const r = f / BASE_FREQ;
-  // тело снейра (основной тон)
-  const o = ctx.createOscillator(); o.type = 'triangle';
-  o.frequency.setValueAtTime(200 * r, t);
-  o.frequency.exponentialRampToValueAtTime(130 * r, t + 0.06);
+  const o = ctx.createOscillator(); o.type = 'triangle'; // «тело» снейра
+  o.frequency.setValueAtTime(215 * r, t);
+  o.frequency.exponentialRampToValueAtTime(150 * r, t + 0.08);
   const og = ctx.createGain();
-  og.gain.setValueAtTime(vol * 0.6, t);
-  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  og.gain.setValueAtTime(vol * 0.5, t);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
   o.connect(og); og.connect(dest);
-  trackSource(o); o.start(t); o.stop(t + 0.16);
-  // резонанс корпуса (ring)
-  const j = ctx.createOscillator(); j.type = 'sine';
-  j.frequency.setValueAtTime(380 * r, t);
-  j.frequency.exponentialRampToValueAtTime(220 * r, t + 0.04);
+  trackSource(o); o.start(t); o.stop(t + 0.14);
+  const j = ctx.createOscillator(); j.type = 'sine';     // «звон» корпуса
+  j.frequency.setValueAtTime(330 * r, t);
+  j.frequency.exponentialRampToValueAtTime(180 * r, t + 0.05);
   const jg = ctx.createGain();
-  jg.gain.setValueAtTime(vol * 0.35, t);
-  jg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  jg.gain.setValueAtTime(vol * 0.3, t);
+  jg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
   j.connect(jg); jg.connect(dest);
-  trackSource(j); j.start(t); j.stop(t + 0.12);
-  // хрустящий шум (sticks)
-  const ns = ctx.createBufferSource(); ns.buffer = getNoise(ctx, 0.5);
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200 * r;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200 * r; bp.Q.value = 1.1;
+  trackSource(j); j.start(t); j.stop(t + 0.1);
+  const ns = ctx.createBufferSource(); ns.buffer = getNoise(ctx, 0.4); // хрустящий шум
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900 * r;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900 * r; bp.Q.value = 0.9;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(vol * 1.0, t + 0.0015);
-  g.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.04);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  g.gain.linearRampToValueAtTime(vol * 0.95, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(vol * 0.3, t + 0.06);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
   ns.connect(hp); hp.connect(bp); bp.connect(g); g.connect(dest);
-  trackSource(ns); ns.start(t); ns.stop(t + 0.28);
-  // реверб для глубины
-  if (reverbNode && Math.random() < 0.25){
-    const sg = ctx.createGain(); sg.gain.value = vol * 0.12;
-    g.connect(sg); sg.connect(reverbNode);
-  }
+  trackSource(ns); ns.start(t); ns.stop(t + 0.32);
 };
 SYNTHS.hat = function(ctx, dest, t, f, dur, vol){
   const r = f / BASE_FREQ;
-  const base = 280 * Math.min(2, Math.max(0.6, r));
-  const closed = dur < 0.15;
-  const decay = closed ? 0.06 : 0.25;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 9500; bp.Q.value = 1.2;
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(vol * 0.65, t);
-  g.gain.exponentialRampToValueAtTime(vol * 0.2, t + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  const base = 320 * Math.min(2, Math.max(0.6, r));
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = 0.9;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7600;
+  const g = ctx.createGain();                           // металлический кластер (808-рецепт)
+  g.gain.setValueAtTime(vol * 0.75, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
   bp.connect(hp); hp.connect(g); g.connect(dest);
-  // металлические партиалы
-  for (const ratio of [2, 3, 4.16, 5.43, 6.79, 8.21, 9.5]){
+  for (const ratio of [2, 3, 4.16, 5.43, 6.79, 8.21]){
     const o = ctx.createOscillator(); o.type = 'square';
     o.frequency.value = base * ratio;
-    const og = ctx.createGain(); og.gain.value = 0.4 / (ratio * 0.3 + 1);
-    o.connect(og); og.connect(bp);
-    trackSource(o); o.start(t); o.stop(t + decay + 0.05);
+    o.connect(bp);
+    trackSource(o); o.start(t); o.stop(t + 0.12);
   }
-  // шумовой слой (воздух)
-  const ns = ctx.createBufferSource(); ns.buffer = getNoise(ctx, 0.1);
-  const nhp = ctx.createBiquadFilter(); nhp.type = 'highpass'; nhp.frequency.value = 8000;
-  const ng = ctx.createGain();
-  ng.gain.setValueAtTime(vol * 0.25, t);
-  ng.gain.exponentialRampToValueAtTime(0.0001, t + decay * 0.7);
-  ns.connect(nhp); nhp.connect(ng); ng.connect(dest);
-  trackSource(ns); ns.start(t); ns.stop(t + decay + 0.05);
 };
 SYNTHS.cymbal = function(ctx, dest, t, f, dur, vol){
   const d = Math.max(0.35, dur);
@@ -967,15 +845,6 @@ function recomputeAllCustomLengths(){
   }
 }
 
-function humanizeTime(when, amt){
-  const t = typeof when === 'number' ? when : 0;
-  return t + (Math.random() - 0.5) * amt;
-}
-function humanizeGain(v){
-  const base = typeof v === 'number' ? v : 1;
-  return Math.max(0.0001, base * (0.9 + Math.random() * 0.2));
-}
-
 function playRealSample(ctx, dest, note, when, dur, vol, sf){
   const st = sfState.get(sf.sf);
   if (!st || st.status !== 'ready') return false;   // ещё не готов
@@ -983,23 +852,17 @@ function playRealSample(ctx, dest, note, when, dur, vol, sf){
   if (!buf || typeof buf !== 'object') return false; // нет семпла этой ноты
   const rate = note.speed || 1;
   const src = ctx.createBufferSource(); src.buffer = buf;
-  if (Math.abs(rate - 1) > 0.0001) src.playbackRate.value = rate * (0.9995 + Math.random() * 0.001);
-  if (bufferDetuneSupported && Math.random() < 0.6) src.detune.value = (Math.random() - 0.5) * 6;
+  if (Math.abs(rate - 1) > 0.0001) src.playbackRate.value = rate;
   const durReal = Math.min(dur, buf.duration / rate);
   const g = ctx.createGain();
-  const gv = Math.max(0.001, humanizeGain(vol) * (sf.gain ?? 1));
-  const wt = humanizeTime(when, 0.008);
-  g.gain.setValueAtTime(0.0001, wt);
-  g.gain.linearRampToValueAtTime(gv, wt + 0.004 + Math.random() * 0.002);
-  g.gain.setValueAtTime(gv, Math.max(wt + 0.01, wt + durReal - (0.02 + Math.random() * 0.01)));
-  g.gain.linearRampToValueAtTime(0.0001, wt + durReal);
+  const gv = Math.max(0.001, vol * (sf.gain ?? 1));
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(gv, when + 0.004);
+  g.gain.setValueAtTime(gv, Math.max(when + 0.01, when + durReal - 0.03));
+  g.gain.linearRampToValueAtTime(0.0001, when + durReal);
   src.connect(g); g.connect(dest);
-  if (reverbNode && Math.random() < 0.25){
-    const sg = ctx.createGain(); sg.gain.value = gv * 0.18;
-    src.connect(sg); sg.connect(reverbNode);
-  }
-  trackSource(src); src.start(wt, 0, Math.max(0.02, durReal * rate));
-  src.stop(wt + durReal + 0.02);
+  trackSource(src); src.start(when, 0, Math.max(0.02, durReal * rate));
+  src.stop(when + durReal + 0.02);
   sampleUse.hits++;
   return true;
 }
@@ -1007,21 +870,18 @@ function playRealSample(ctx, dest, note, when, dur, vol, sf){
 function playNote(ctx, dest, note, when, stepDur){
   const inst = getInstrument(note.inst);
   if (!inst) return;
-  let vol = Math.max(0.001, note.vol);
-  vol = humanizeGain(vol);
+  const vol = Math.max(0.001, note.vol);
   const speed = note.speed || 1;
-  const ht = humanizeTime(when, inst.synth === 'kick' || inst.synth === 'snare' || inst.synth === 'hat' || inst.synth === 'cymbal' ? 0.004 : 0.007);
   if (inst.custom){
     if (!inst.buffer) return;
     const prev = customNoteActive.get(note.id);
-    if (prev){ try { prev.stop(ht); } catch(e){} }
+    if (prev){ try { prev.stop(when); } catch(e){} }
     const src = ctx.createBufferSource();
     src.buffer = inst.buffer;
     const baseRate = Math.pow(2, (CENTER_ROW - note.row) / 12);
-    const realRate = baseRate * speed * (0.9995 + Math.random() * 0.001);
+    const realRate = baseRate * speed;
     src.playbackRate.value = realRate;
     if (bufferDetuneSupported && Math.abs(speed - 1) > 0.0001) src.detune.value = -1200 * Math.log2(speed);
-    else if (bufferDetuneSupported && Math.random() < 0.4) src.detune.value = (Math.random() - 0.5) * 4;
     const startSec = Math.max(0, note.bufferStart || 0);
     if (startSec >= inst.buffer.duration) return;
     const remainBuffer = inst.buffer.duration - startSec;
@@ -1030,23 +890,19 @@ function playNote(ctx, dest, note, when, stepDur){
     const playDurReal = Math.min(noteDurReal, realDurForBuffer);
     const playDurBuffer = playDurReal * realRate;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0, ht);
-    g.gain.linearRampToValueAtTime(vol, ht + 0.005);
-    const end = ht + playDurReal;
-    g.gain.setValueAtTime(vol, Math.max(ht + 0.005, end - 0.025));
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(vol, when + 0.005);
+    const end = when + playDurReal;
+    g.gain.setValueAtTime(vol, Math.max(when + 0.005, end - 0.02));
     g.gain.linearRampToValueAtTime(0, end);
     src.connect(g); g.connect(dest);
-    if (reverbNode && (inst.synth === 'piano' || inst.synth === 'violin' || inst.synth === 'brass')){
-      const sg = ctx.createGain(); sg.gain.value = vol * 0.12;
-      src.connect(sg); sg.connect(reverbNode);
-    }
     trackSource(src);
     src.onended = () => {
       activeSources.delete(src);
       if (customNoteActive.get(note.id) === src) customNoteActive.delete(note.id);
     };
     customNoteActive.set(note.id, src);
-    src.start(ht, startSec, playDurBuffer);
+    src.start(when, startSec, playDurBuffer);
     src.stop(end + 0.02);
     return;
   }
@@ -1054,16 +910,13 @@ function playNote(ctx, dest, note, when, stepDur){
   /* --- 1) реальный семпл записанного инструмента, если уже готов --- */
   const sf = SAMPLE_SET[note.inst];
   if (sf){
-    try { if (playRealSample(ctx, dest, note, ht, dur, vol, sf)) return; }
+    try { if (playRealSample(ctx, dest, note, when, dur, vol, sf)) return; }
     catch (e){}
     getSampleBuffer(sf.sf, 57 + noteSemitone(note), ctx).catch(() => {}); // грузим на будущее
   }
   /* --- 2) запасной синтез (Karplus-Strong у гитар) --- */
   const synth = SYNTHS[inst.synth];
-  if (synth){
-    try { synth(ctx, dest, ht, noteFreq(note), dur, vol, inst, note); }
-    catch(e){ synth(ctx, dest, when, noteFreq(note), dur, vol, inst, note); }
-  }
+  if (synth) synth(ctx, dest, when, noteFreq(note), dur, vol, inst, note);
 }
 
 function killAllSources(){
