@@ -232,7 +232,7 @@ textarea{resize:vertical;line-height:1.5;}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.1.0</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.2.0</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -943,6 +943,7 @@ function startPlay(){
   ctx.resume(); getMaster();
   SF_NAMES.forEach(sf => startSampleLoad(sf));  // заранее тянем реальные семплы
   state.playing = true;
+  seeking = false;
   stepCursor = state.playhead;
   playheadPos = state.playhead;
   nextStepTime = ctx.currentTime + 0.12;
@@ -957,6 +958,7 @@ function startPlay(){
 }
 function stopPlay(){
   state.playing = false;
+  seeking = false;
   if (schedTimer){ clearInterval(schedTimer); schedTimer = null; }
   killAllSources();
   playheadPos = state.playhead;
@@ -964,6 +966,7 @@ function stopPlay(){
 }
 function scheduler(){
   if (!state.playing) return;
+  if (seeking) return;                    // пока тащим playhead — тишина, звук продолжим после отпускания
   const ctx = ac();
   const sd = stepDuration();
   while (nextStepTime < ctx.currentTime + 0.15){
@@ -973,13 +976,28 @@ function scheduler(){
     stepCursor++;
   }
 }
+let seeking = false;                      // перетаскиваем playhead при игре
+/* перемотка на ходу: продолжаем играть с нового места, а не останавливаемся */
+function resyncTransport(step){
+  if (!state.playing) return;
+  const ctx = ac();
+  killAllSources();                       // обрываем звуки, начатые до перемотки
+  stepCursor = step;
+  playheadPos = step;
+  playStartTime = ctx.currentTime + 0.04; // маленький запас, чтобы ноты успели встать в очередь
+  nextStepTime = playStartTime;
+}
 function animate(){
   if (!state.playing) return;
   const ctx = ac();
   const sd = stepDuration();
-  const elapsed = ctx.currentTime - playStartTime;
-  playheadPos = (state.playhead + elapsed / sd) % COLS;
-  if (playheadPos < 0) playheadPos += COLS;
+  if (seeking){
+    playheadPos = state.playhead;                       // при перетаскивании голова идёт строго за курсором
+  } else {
+    const elapsed = Math.max(0, ctx.currentTime - playStartTime);   // после перемотки время может быть чуть «назад»
+    playheadPos = (state.playhead + elapsed / sd) % COLS;
+    if (playheadPos < 0) playheadPos += COLS;
+  }
   const px = playheadPos * CELL_W;
   if (px < gridWrap.scrollLeft || px > gridWrap.scrollLeft + canvasW - 40){
     gridWrap.scrollLeft = Math.max(0, px - 60);
@@ -1072,6 +1090,8 @@ function setPlayhead(step, silent){
   step = Math.max(0, Math.min(COLS - 1, Math.round(step * 100) / 100));
   state.playhead = step;
   if (!state.playing) playheadPos = step;
+  else if (seeking) playheadPos = step;                // тянем playhead — просто ведём головку
+  else resyncTransport(step);                          // играем дальше уже с нового места
   const px = step * CELL_W;
   const vl = gridWrap.scrollLeft, vr = vl + canvasW;
   if (px < vl || px > vr - 40) gridWrap.scrollLeft = Math.max(0, px - 60);
@@ -1332,10 +1352,15 @@ canvas.addEventListener('mousedown', e => {
     return;
   }
   if (isOnPlayhead(p.x, p.y)){
-    if (state.playing) stopPlay();
     drag = { type:'playhead' }; canvas.style.cursor = 'grabbing'; return;
   }
-  if (p.y < HEADER_H) return;
+  if (p.y < HEADER_H){
+    // клик по верхней линейке = перемотка (в игре звук продолжается с нового места)
+    drag = { type:'playhead' }; canvas.style.cursor = 'grabbing';
+    if (state.playing){ seeking = true; killAllSources(); }
+    setPlayhead(Math.floor(p.x / CELL_W * 100) / 100);
+    return;
+  }
   lastMouseCell = cellAt(p.x, p.y);
   const hit = hitTest(p.x, p.y);
   if (state.tool === 'select'){
@@ -1380,6 +1405,7 @@ window.addEventListener('mousemove', e => {
   if (!drag) return;
   const p = eventPos(e);
   if (drag.type === 'playhead'){
+    if (state.playing && !seeking){ seeking = true; killAllSources(); }  // замолкаем только когда реально потащили
     const step = Math.max(0, Math.min(COLS - 0.01, Math.floor(p.x / CELL_W * 100) / 100));
     setPlayhead(step);
     const r = canvas.getBoundingClientRect();
@@ -1429,7 +1455,11 @@ window.addEventListener('mousemove', e => {
 });
 window.addEventListener('mouseup', () => {
   if (!drag) return;
-  if (drag.type === 'playhead'){ updateCursorStyle(); toast('Старт с шага ' + Math.round(state.playhead * 100) / 100); }
+  if (drag.type === 'playhead'){
+    if (seeking){ seeking = false; resyncTransport(state.playhead); }   // продолжаем играть с точки, где отпустили
+    updateCursorStyle();
+    toast((state.playing ? 'Играю с шага ' : 'Старт с шага ') + Math.round(state.playhead * 100) / 100);
+  }
   if (drag.type === 'move' && drag.moved){
     snapshot();
     if (drag.group){
@@ -1474,7 +1504,7 @@ canvas.addEventListener('mousemove', e => {
   if (state.tool === 'split'){ canvas.style.cursor = 'col-resize'; return; }
   if (state.tool === 'select'){ canvas.style.cursor = 'default'; return; }
   const p = eventPos(e);
-  canvas.style.cursor = isOnPlayhead(p.x, p.y) ? 'grab' : 'crosshair';
+  canvas.style.cursor = (isOnPlayhead(p.x, p.y) || p.y < HEADER_H) ? 'grab' : 'crosshair';
 });
 updateCursorStyle();
 gridWrap.addEventListener('scroll', () => draw());
