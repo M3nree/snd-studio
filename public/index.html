@@ -226,13 +226,58 @@ textarea{resize:vertical;line-height:1.5;}
   .topbar{gap:6px;}
   .logo small{display:none;}
 }
+
+/* ===== режим клавиш (двойной клик по пианино) ===== */
+.keybd{position:fixed;left:0;right:0;bottom:0;z-index:1400;padding:8px 12px 12px;
+  background:linear-gradient(180deg,#161b25,#0b0e14);border-top:1px solid var(--line2);
+  box-shadow:0 -14px 44px rgba(0,0,0,.65);display:none;}
+.keybd.open{display:block;}
+.kb-head{display:flex;align-items:center;gap:10px;margin-bottom:9px;flex-wrap:wrap;}
+.kb-title{font-weight:800;font-size:13px;color:var(--text);letter-spacing:.3px;}
+.kb-title b{color:var(--accent);}
+.kb-hint{font-size:11px;color:var(--muted);}
+.kb-rec{display:flex;align-items:center;gap:7px;background:#1a1116;border:1px solid #5a2530;
+  color:#ffb4b4;padding:6px 13px;border-radius:7px;font-weight:800;font-size:12px;cursor:pointer;}
+.kb-rec .rdot{width:9px;height:9px;border-radius:50%;background:#ef476f;box-shadow:0 0 0 0 rgba(239,71,111,.6);}
+.kb-rec:hover{background:#241419;border-color:#8b3a4a;}
+.kb-rec.counting{border-color:#ffd166;color:#ffd166;animation:kbpulse 1s infinite;}
+.kb-rec.counting .rdot{background:#ffd166;}
+.kb-rec.on{background:#3a0f1a;border-color:#ef476f;color:#fff;}
+.kb-rec.on .rdot{background:#ff2d55;animation:kbpulse .9s infinite;}
+@keyframes kbpulse{0%{box-shadow:0 0 0 0 rgba(239,71,111,.55);}70%{box-shadow:0 0 0 9px rgba(239,71,111,0);}100%{box-shadow:0 0 0 0 rgba(239,71,111,0);}}
+.kb-close{margin-left:auto;background:none;border:1px solid var(--line2);color:var(--muted);
+  width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:15px;line-height:1;}
+.kb-close:hover{color:var(--text);border-color:var(--muted);}
+.kb-keys{position:relative;height:108px;display:flex;gap:0;user-select:none;touch-action:none;}
+.kb-stage{position:relative;}
+.kb-count{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;
+  font-size:56px;font-weight:900;color:#fff;background:rgba(8,10,16,.55);
+  text-shadow:0 4px 26px rgba(239,71,111,.95);pointer-events:none;border-radius:6px;}
+.kb-key{cursor:pointer;transition:transform .04s;}
+.kb-white{position:relative;height:100%;background:linear-gradient(180deg,#f7f8fa,#d9dee6);
+  border:1px solid #b9c0cc;border-top:none;border-radius:0 0 6px 6px;
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;
+  font-size:9px;font-weight:700;color:#8b93a1;}
+.kb-white:hover{background:linear-gradient(180deg,#ffffff,#e6ebf2);}
+.kb-white.down{background:linear-gradient(180deg,#c9e4ff,#9fc9f5);transform:translateY(1px);}
+.kb-black{position:absolute;top:0;height:63%;z-index:3;
+  background:linear-gradient(180deg,#2b3140,#0a0c11);border:1px solid #05070b;
+  border-radius:0 0 4px 4px;box-shadow:0 3px 6px rgba(0,0,0,.55);}
+.kb-black:hover{background:linear-gradient(180deg,#3a4254,#12161e);}
+.kb-black.down{background:linear-gradient(180deg,#1b6fb5,#0d3f6b);transform:translateY(1px);}
+.kb-record{position:absolute;right:14px;top:-6px;font-size:10px;color:#ff2d55;font-weight:800;}
+body.kb-open .main{padding-bottom:150px;}
+@media (max-width: 700px){
+  .kb-keys{height:88px;} .kb-hint{display:none;}
+  body.kb-open .main{padding-bottom:130px;}
+}
 </style>
 </head>
 <body>
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.4.0</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.5.0</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -283,6 +328,19 @@ textarea{resize:vertical;line-height:1.5;}
     <div class="amg-progress-sub" id="amgProgressSub"><span class="amg-spinner"></span>Gemini думает…</div>
     <div class="amg-bar"><div class="amg-bar-fill" id="amgProgressFill"></div></div>
     <div class="amg-pct" id="amgProgressPct">0%</div>
+  </div>
+</div>
+
+<div class="keybd" id="keybd">
+  <div class="kb-head">
+    <span class="kb-title" id="kbTitle">Клавиши</span>
+    <button id="kbRec" class="kb-rec"><span class="rdot"></span>Запись</button>
+    <span class="kb-hint" id="kbHint">Нажми «Запись»: 3 секунды отсчёта — и играй</span>
+    <button id="kbClose" class="kb-close" style="margin-left:auto" title="Закрыть (Esc)">×</button>
+  </div>
+  <div class="kb-stage">
+    <div class="kb-keys" id="kbKeys"></div>
+    <div class="kb-count" id="kbCount" style="display:none">3</div>
   </div>
 </div>
 
@@ -970,12 +1028,18 @@ function stopPlay(){
   killAllSources();
   playheadPos = state.playhead;
   draw(); updatePlayButton();
+  if (typeof kbStopRecording === 'function') kbStopRecording(false);   // запись клавишами прекращаем
 }
 function scheduler(){
   if (!state.playing) return;
   if (seeking) return;                    // пока тащим playhead — тишина, звук продолжим после отпускания
   const ctx = ac();
   const sd = stepDuration();
+  if (freshRecorded.size){
+    const now = ctx.currentTime;
+    for (const [id, until] of freshRecorded) if (until < now) freshRecorded.delete(id);
+  }
+  if (typeof kbTick === 'function') kbTick(kbPos());   // запись клавишами: растим ноты и ловим конец трека
   while (nextStepTime < ctx.currentTime + 0.15){
     const pos = ((stepCursor % COLS) + COLS) % COLS;      // позиция может быть дробной после перемотки
     const idx = Math.floor(pos + 1e-9);
@@ -984,13 +1048,13 @@ function scheduler(){
          и играем их с середины (а не молчим до следующей ноты) */
       for (const n of state.notes){
         const len = Math.max(MIN_NOTE_LEN, n.length || 1);
-        if (n.col <= pos + 1e-9 && n.col + len > pos + 1e-9){
+        if (n.col <= pos + 1e-9 && n.col + len > pos + 1e-9 && !freshRecorded.has(n.id)){
           playNote(ctx, master, n, nextStepTime, sd, Math.max(0, pos - n.col));
         }
       }
       tailPending = false;
     } else {
-      for (const n of state.notes) if (n.col === idx) playNote(ctx, master, n, nextStepTime, sd);
+      for (const n of state.notes) if (n.col === idx && !freshRecorded.has(n.id)) playNote(ctx, master, n, nextStepTime, sd);
     }
     nextStepTime += sd;
     stepCursor++;
@@ -1020,6 +1084,7 @@ function animate(){
     playheadPos = (state.playhead + elapsed / sd) % COLS;
     if (playheadPos < 0) playheadPos += COLS;
   }
+  if (typeof kbTick === 'function') kbTick(playheadPos);   // запись клавишами: тянем длину нот
   const px = playheadPos * CELL_W;
   if (px < gridWrap.scrollLeft || px > gridWrap.scrollLeft + canvasW - 40){
     gridWrap.scrollLeft = Math.max(0, px - 60);
@@ -1891,7 +1956,22 @@ function renderPalette(){
       it.title = inst.name + (inst.stretch ? ' (растягиваемый)' : '') +
         (noAudio ? '\nАудио не сохранилось — нажми, чтобы загрузить файл заново' : '') +
         (inst.custom ? '\nПКМ — удалить' : '');
-      it.onclick = () => previewInstrument(inst);
+      it.onclick = () => {
+        previewInstrument(inst);
+        if (inst.id === 'pno_piano' || inst.id === 'pno_grand'){
+          // двойной клик (и двойной тап на телефоне) открывает клавиатуру
+          const now = Date.now();
+          if (kbTapInst === inst.id && now - kbTapTime < 500){
+            kbTapInst = null; kbTapTime = 0;
+            openKeyboard(inst);
+          } else {
+            kbTapInst = inst.id; kbTapTime = now;
+          }
+        }
+      };
+      if (inst.id === 'pno_piano' || inst.id === 'pno_grand'){
+        it.title += '\nДвойной клик — играть на клавишах';
+      }
       if (inst.custom){
         it.oncontextmenu = e => {
           e.preventDefault();
@@ -2333,6 +2413,12 @@ function eventToHotkey(e){
 function handleHotkeys(e){
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea') return;
+  if (e.key === 'Escape' && document.getElementById('keybd').classList.contains('open')){
+    e.preventDefault();
+    closeKeyboard();
+    if (state.playing) stopPlay();
+    return;
+  }
   const combo = eventToHotkey(e);
   if (!combo) return;
   for (const action in hotkeys){
@@ -2911,6 +2997,251 @@ function renderExamplePrompts(){
   }
 }
 
+/* ================================================== режим клавиш */
+/* Двойной клик по «Пианино»/«Фортепиано» открывает клавиатуру внизу экрана.
+   «Запись» → 3 секунды отсчёта → играешь, стрелка ползёт, ноты появляются сами. */
+const KB_BLACK = new Set([1, 3, 6, 8, 10]);              // полутона (от A) с чёрными клавишами
+const KB_NAMES = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
+let kbInstId = 'pno_piano';
+let kbRecording = false;
+let kbCountTimer = null;
+let kbPrevPos = 0;
+let kbLiveSeq = 1;
+let kbTapInst = null, kbTapTime = 0;   // распознаём двойной клик/тап по пианино
+const kbDown = new Map();              // row -> элемент клавиши (подсветка)
+const kbHeld = new Map();              // row -> { note, startCol } — нота растёт, пока клавиша зажата
+const kbTake = new Set();              // id нот текущего прохода (защита от дублей)
+const freshRecorded = new Map();       // id -> время; планировщик не играет эти ноты повторно
+
+function kbPos(){
+  if (!state.playing) return state.playhead;
+  if (seeking) return state.playhead;
+  // позицию считаем по аудио-часам, а не по отрисовке: работает даже в фоновой вкладке
+  const elapsed = Math.max(0, ac().currentTime - playStartTime);
+  return ((state.playhead + elapsed / stepDuration()) % COLS + COLS) % COLS;
+}
+
+function buildKeyboard(){
+  const box = document.getElementById('kbKeys');
+  if (!box) return;
+  box.innerHTML = '';
+  const lo = CENTER_ROW - (ROWS - 1), hi = CENTER_ROW;
+  const keys = [];
+  for (let s = lo; s <= hi; s++){
+    keys.push({ s, row: CENTER_ROW - s, black: KB_BLACK.has(((s % 12) + 12) % 12) });
+  }
+  // клавиатура должна начинаться и заканчиваться белой клавишей — как у настоящего пианино
+  while (keys.length && keys[0].black) keys.shift();
+  while (keys.length && keys[keys.length - 1].black) keys.pop();
+  const whiteCount = keys.filter(k => !k.black).length || 1;
+  const whiteW = 100 / whiteCount;
+  let wi = 0;
+  for (const k of keys){
+    const el = document.createElement('div');
+    el.className = 'kb-key ' + (k.black ? 'kb-black' : 'kb-white');
+    el.dataset.row = k.row;
+    const pc = ((k.s % 12) + 12) % 12;
+    const name = KB_NAMES[pc];
+    const oct = 3 + Math.floor((k.s + 9) / 12);
+    el.title = name + oct;
+    if (k.black){
+      el.style.left = (wi * whiteW - whiteW * 0.31) + '%';
+      el.style.width = (whiteW * 0.62) + '%';
+    } else {
+      el.style.width = whiteW + '%';
+      if (name === 'C') el.textContent = 'C' + oct;
+      wi++;
+    }
+    el.addEventListener('pointerdown', e => { e.preventDefault(); kbPress(k.row); });
+    box.appendChild(el);
+  }
+}
+
+function kbPlayLive(row){
+  const inst = getInstrument(kbInstId);
+  if (!inst || (inst.custom && !inst.buffer)) return;
+  const ctx = ac();
+  const sd = stepDuration();
+  const liveSteps = Math.max(2, Math.round(1.1 / sd));   // ~1 секунда звука при любом темпе
+  try {
+    playNote(ctx, getMaster(), {
+      id: -(kbLiveSeq++), inst: kbInstId, row, vol: 0.8, pitch: 0, speed: 1,
+      length: liveSteps, bufferStart: 0,
+    }, ctx.currentTime + 0.01, sd);
+  } catch (e){}
+}
+
+function kbPress(row){
+  const ctx = ac(); ctx.resume();
+  const el = document.querySelector(`#kbKeys .kb-key[data-row="${row}"]`);
+  if (el && !kbDown.has(row)){ el.classList.add('down'); kbDown.set(row, el); }
+  kbPlayLive(row);
+  if (!kbRecording || !state.playing) return;
+  const pos = kbPos();
+  let col = Math.round(pos);
+  if (col >= COLS) col = COLS - 1;
+  if (col < 0) col = 0;
+  let note = null;
+  for (const n of state.notes){
+    if (kbTake.has(n.id) && n.inst === kbInstId && n.row === row && n.col === col){ note = n; break; }
+  }
+  if (!note){
+    note = { id: state.nextId++, inst: kbInstId, col, row, length: 1, vol: 0.85,
+      pitch: 0, speed: 1, bufferStart: 0 };
+    state.notes.push(note);
+    kbTake.add(note.id);
+    freshRecorded.set(note.id, ctx.currentTime + 0.45);   // живой звук уже сыграли — не дублируем
+  }
+  kbHeld.set(row, { note, startCol: col });
+  scheduleAutosave();
+}
+
+/* подтягиваем длину ноты, пока клавиша зажата (вызывается из animate) */
+function kbTick(pos){
+  if (!kbRecording) return;
+  if (pos + 0.5 < kbPrevPos){ kbWrapTake(); return; }   // проигрывание завернулось на начало
+  kbPrevPos = pos;
+  for (const h of kbHeld.values()){
+    if (pos < h.startCol) continue;
+    if (!state.notes.includes(h.note)) continue;
+    const len = Math.max(1, Math.ceil(pos - h.startCol));
+    h.note.length = Math.min(COLS - h.note.col, Math.max(1, len));
+  }
+}
+
+function kbFinalizeHeld(row){
+  const h = kbHeld.get(row);
+  if (!h) return;
+  kbHeld.delete(row);
+  let len = h.note.length;
+  if (state.playing){
+    const pos = kbPos();
+    if (pos >= h.startCol) len = Math.ceil(pos - h.startCol);
+  }
+  h.note.length = Math.max(1, Math.min(COLS - h.note.col, len || 1));
+  scheduleAutosave();
+}
+
+function kbReleaseAll(){
+  for (const row of [...kbDown.keys()]){
+    const el = kbDown.get(row);
+    if (el) el.classList.remove('down');
+    kbDown.delete(row);
+    kbFinalizeHeld(row);
+  }
+}
+
+function kbWrapTake(){
+  for (const row of [...kbHeld.keys()]) kbFinalizeHeld(row);
+  kbHeld.clear();
+  kbRecording = false;
+  updateKbRecUI();
+  toast('Запись остановлена: трек доиграл до конца');
+}
+
+function updateKbRecUI(){
+  const btn = document.getElementById('kbRec');
+  if (btn){
+    if (kbRecording){
+      btn.classList.remove('counting'); btn.classList.add('on');
+      btn.innerHTML = '<span class="rdot"></span>Стоп';
+    } else {
+      btn.classList.remove('on'); btn.classList.remove('counting');
+      btn.innerHTML = '<span class="rdot"></span>Запись';
+    }
+  }
+  const hint = document.getElementById('kbHint');
+  if (hint){
+    hint.textContent = kbRecording
+      ? 'Идёт запись — играй по клавишам, ноты появятся на поле'
+      : (kbCountTimer ? 'Отсчёт: приготовься…' : 'Нажми «Запись»: 3 секунды отсчёта — и играй');
+  }
+}
+
+function kbCancelCountdown(){
+  if (kbCountTimer){ clearInterval(kbCountTimer); kbCountTimer = null; }
+  const num = document.getElementById('kbCount');
+  if (num) num.style.display = 'none';
+  updateKbRecUI();
+}
+
+function kbStartCountdown(){
+  kbTake.clear();
+  kbHeld.clear();
+  let n = 3;
+  const btn = document.getElementById('kbRec');
+  const num = document.getElementById('kbCount');
+  const tick = () => {
+    if (num){ num.style.display = 'flex'; num.textContent = n; }
+    if (btn){
+      btn.classList.add('counting');
+      btn.innerHTML = '<span class="rdot"></span>Отсчёт ' + n;
+    }
+  };
+  tick();
+  kbCountTimer = setInterval(() => {
+    n--;
+    if (n > 0){ tick(); return; }
+    kbCancelCountdown();
+    kbBeginRecording();
+  }, 1000);
+}
+
+function kbBeginRecording(){
+  snapshot();                       // один Ctrl+Z отменит весь дубль
+  if (!state.playing) startPlay();
+  kbRecording = true;
+  kbPrevPos = kbPos();
+  kbTake.clear();
+  kbHeld.clear();
+  updateKbRecUI();
+  toast('Запись пошла — играй по клавишам');
+}
+
+function kbStopRecording(stopPlayToo){
+  const wasRec = kbRecording;
+  kbRecording = false;
+  if (kbCountTimer){ clearInterval(kbCountTimer); kbCountTimer = null; }
+  const num = document.getElementById('kbCount');
+  if (num) num.style.display = 'none';
+  for (const row of [...kbHeld.keys()]) kbFinalizeHeld(row);
+  kbHeld.clear();
+  kbReleaseAll();
+  updateKbRecUI();
+  if (wasRec) scheduleAutosave();
+  if (stopPlayToo && state.playing) stopPlay();
+}
+
+function kbToggleRecord(){
+  try { const ctx = ac(); ctx.resume(); } catch (e){}   // разблокируем звук прямо по клику
+  if (kbRecording){ kbStopRecording(false); toast('Запись завершена'); return; }
+  if (kbCountTimer){ kbCancelCountdown(); return; }
+  kbStartCountdown();
+}
+
+function openKeyboard(inst){
+  if (!inst) return;
+  kbInstId = inst.id;
+  document.getElementById('keybd').classList.add('open');
+  document.body.classList.add('kb-open');
+  document.getElementById('kbTitle').innerHTML = 'Клавиши · <b>' + inst.name + '</b>';
+  buildKeyboard();
+  updateKbRecUI();
+  const px = (state.playhead || 0) * CELL_W;
+  if (px < gridWrap.scrollLeft || px > gridWrap.scrollLeft + canvasW - 40){
+    gridWrap.scrollLeft = Math.max(0, px - 60);
+  }
+}
+
+function closeKeyboard(){
+  kbStopRecording(false);
+  document.getElementById('keybd').classList.remove('open');
+  document.body.classList.remove('kb-open');
+}
+
+document.addEventListener('pointerup', kbReleaseAll);
+document.addEventListener('pointercancel', kbReleaseAll);
+
 /* ================================================== init */
 async function init(){
   rebuildInstMap();
@@ -2928,6 +3259,12 @@ async function init(){
   document.getElementById('btnDemo').onclick = loadDemo;
   document.getElementById('zoomIn').onclick = () => { setZoom(zoomLevel * 1.2); scheduleAutosave(); };
   document.getElementById('zoomOut').onclick = () => { setZoom(zoomLevel / 1.2); scheduleAutosave(); };
+
+  /* клавиатура */
+  const kbRecBtn = document.getElementById('kbRec');
+  if (kbRecBtn) kbRecBtn.onclick = e => { e.stopPropagation(); kbToggleRecord(); };
+  const kbCloseBtn = document.getElementById('kbClose');
+  if (kbCloseBtn) kbCloseBtn.onclick = closeKeyboard;
 
   document.getElementById('btnAMG').onclick = () => {
     const panel = document.getElementById('amgPanel');
