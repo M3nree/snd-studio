@@ -232,7 +232,7 @@ textarea{resize:vertical;line-height:1.5;}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.3.0</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.4.0</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -1818,12 +1818,35 @@ function showInstrumentPicker(cx, cy, onPick, titleText){
 }
 let previewTimer = null;
 function previewInstrument(inst){
+  if (!inst) return;
+  if (inst.custom && !inst.buffer){ attachAudioToInstrument(inst); return; }  // аудио потерялось — просим файл
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => {
     const ctx = ac(); ctx.resume();
     playNote(ctx, getMaster(), { id: -1, inst: inst.id, row: CENTER_ROW, vol: 0.55, pitch: 0, speed: 1, length: 2, bufferStart: 0 },
       ctx.currentTime + 0.02, 0.16);
   }, 90);
+}
+/* прикрепить/заменить аудио у уже существующего «своего» инструмента (ноты остаются) */
+function attachAudioToInstrument(inst){
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'audio/*,.mp3,.wav,.ogg,.m4a,.flac';
+  input.onchange = async () => {
+    const f = input.files[0]; if (!f) return;
+    try {
+      toast('Загружаем аудио…');
+      const ab = await f.arrayBuffer();
+      const ctx = ac();
+      const buffer = await ctx.decodeAudioData(ab.slice(0));
+      inst.buffer = buffer; inst.raw = ab;
+      await idbPut(inst.id, ab);
+      recomputeAllCustomLengths();
+      rebuildInstMap(); renderPalette(); draw(); scheduleAutosave();
+      toast(`Аудио для «${inst.name}» восстановлено ✓`);
+      previewInstrument(inst);
+    } catch (err){ alert('Не удалось декодировать: ' + err.message); }
+  };
+  input.click();
 }
 document.addEventListener('mousedown', e => { if (!e.target.closest('.popup')) closeMenus(); });
 
@@ -1861,10 +1884,13 @@ function renderPalette(){
     for (const inst of groups[cat]){
       const it = document.createElement('div');
       it.className = 'pal-item';
+      const noAudio = inst.custom && !inst.buffer;
       it.innerHTML = `<span class="dot" style="background:${inst.color};color:${inst.color}"></span>
                       <span class="nm">${inst.name}</span>
-                      <span class="st">${inst.stretch ? '⟷' : ''}</span>`;
-      it.title = inst.name + (inst.stretch ? ' (растягиваемый)' : '') + (inst.custom ? '\nПКМ — удалить' : '');
+                      <span class="st" ${noAudio ? 'style="color:#ffb703"' : ''}>${noAudio ? '⚠' : (inst.stretch ? '⟷' : '')}</span>`;
+      it.title = inst.name + (inst.stretch ? ' (растягиваемый)' : '') +
+        (noAudio ? '\nАудио не сохранилось — нажми, чтобы загрузить файл заново' : '') +
+        (inst.custom ? '\nПКМ — удалить' : '');
       it.onclick = () => previewInstrument(inst);
       if (inst.custom){
         it.oncontextmenu = e => {
@@ -1873,6 +1899,7 @@ function renderPalette(){
           snapshot();
           const idx = customInstruments.indexOf(inst);
           if (idx >= 0) customInstruments.splice(idx, 1);
+          idbDel(inst.id);
           const delIds = state.notes.filter(n => n.inst === inst.id).map(n => n.id);
           state.notes = state.notes.filter(n => n.inst !== inst.id);
           for (const id of delIds) state.selection.delete(id);
@@ -1899,14 +1926,71 @@ function b64ToAb(b64){
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
 }
-function projectData(){
+
+/* ===== аудио «своих» инструментов живёт в IndexedDB =====
+   В localStorage такие файлы не влезают (лимит ~5–10 МБ на сайт), из-за этого
+   после перезагрузки инструменты оставались без звука. */
+const IDB_NAME = 'sndstudio_audio_v1', IDB_STORE = 'custom';
+let idbPromise = null;
+let idbOk = true;                       // false, если IndexedDB недоступен (тогда аудио кладём в localStorage)
+function idbOpen(){
+  if (!idbPromise){
+    idbPromise = new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('IndexedDB недоступен'));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB: ошибка открытия'));
+    });
+  }
+  return idbPromise;
+}
+async function idbPut(id, ab){
+  try {
+    const db = await idbOpen();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(ab, id);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
+    });
+    return true;
+  } catch (e){ console.warn('IndexedDB: не удалось сохранить аудио', e); idbOk = false; return false; }
+}
+async function idbGet(id){
+  try {
+    const db = await idbOpen();
+    return await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const rq = tx.objectStore(IDB_STORE).get(id);
+      rq.onsuccess = () => res(rq.result || null);
+      rq.onerror = () => rej(rq.error);
+    });
+  } catch (e){ return null; }
+}
+async function idbDel(id){
+  try {
+    const db = await idbOpen();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(id);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch (e){}
+}
+function projectData(includeAudio = true){
   return {
-    app: 'SND Studio', version: 15, bpm: state.bpm,
+    app: 'SND Studio', version: 16, bpm: state.bpm,
     zoomLevel, bars: BARS, playhead: state.playhead,
     notes: state.notes, selection: [...state.selection],
     customInstruments: customInstruments.map(ci => ({
       id: ci.id, name: ci.name, color: ci.color,
-      data: ci.raw ? abToB64(ci.raw) : null,
+      data: (includeAudio && ci.raw) ? abToB64(ci.raw) : null,
     })),
   };
 }
@@ -1927,11 +2011,13 @@ function scheduleAutosave(){
 }
 function performAutosave(){
   try {
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData()));
+    // аудио «своих» инструментов в localStorage не пишем — оно уже в IndexedDB
+    // (если IndexedDB недоступен, пишем как раньше — вместе с аудио)
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData(!idbOk)));
     setSaveStatus('saved');
   } catch (e){
     try {
-      const lite = projectData();
+      const lite = projectData(false);
       lite.customInstruments = lite.customInstruments.map(ci => ({ id: ci.id, name: ci.name, color: ci.color, data: null }));
       localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(lite));
       setSaveStatus('saved');
@@ -1956,12 +2042,32 @@ async function loadProjectData(data, silent){
     const ctx = ac();
     for (const ci of data.customInstruments){
       let buffer = null, raw = null;
-      if (ci.data){ try { raw = b64ToAb(ci.data); buffer = await ctx.decodeAudioData(raw.slice(0)); } catch (err){} }
+      // 1) аудио пришло прямо в файле проекта (.snd)
+      if (ci.data){
+        try {
+          raw = b64ToAb(ci.data);
+          buffer = await ctx.decodeAudioData(raw.slice(0));
+          idbPut(ci.id, raw);                     // и сразу дублируем в IndexedDB
+        } catch (err){ raw = null; buffer = null; }
+      }
+      // 2) иначе берём сохранённое аудио из IndexedDB
+      if (!buffer){
+        const stored = await idbGet(ci.id);
+        if (stored){
+          try { raw = stored; buffer = await ctx.decodeAudioData(stored.slice(0)); }
+          catch (err){ buffer = null; }
+        }
+      }
       customInstruments.push({ id: ci.id, name: ci.name, color: ci.color || '#ff6b9d',
         cat: 'Мои инструменты', custom: true, stretch: true, buffer, raw });
     }
   }
   rebuildInstMap(); renderPalette();
+  const lostAudio = customInstruments.filter(c => !c.buffer);
+  if (lostAudio.length){
+    setTimeout(() => toast('⚠ Нет аудио: ' + lostAudio.map(c => '«' + c.name + '»').join(', ') +
+      ' — нажми на инструмент, чтобы загрузить файл заново'), 900);
+  }
   state.bpm = data.bpm || 120;
   document.getElementById('bpmInput').value = state.bpm;
   if (data.zoomLevel) setZoom(data.zoomLevel);
@@ -2132,6 +2238,7 @@ function createCustomInstrument(){
         const palette = ['#ff6b9d', '#ffd166', '#06d6a0', '#8ecae6', '#c77dff', '#ff9f1c'];
         customInstruments.push({ id, name, cat: 'Мои инструменты', custom: true, stretch: true,
           color: palette[customInstruments.length % palette.length], buffer, raw: ab });
+        await idbPut(id, ab);                 // сохраняем аудио надёжно (переживёт перезагрузку)
         rebuildInstMap(); renderPalette();
         toast(`Инструмент «${name}» создан ✓`);
         previewInstrument(getInstrument(id));
@@ -2383,6 +2490,7 @@ function openSettings(){
         snapshot();
         const idx = customInstruments.indexOf(ci);
         if (idx >= 0) customInstruments.splice(idx, 1);
+        idbDel(ci.id);
         const delIds = state.notes.filter(n => n.inst === ci.id).map(n => n.id);
         state.notes = state.notes.filter(n => n.inst !== ci.id);
         for (const id of delIds) state.selection.delete(id);
@@ -2861,11 +2969,11 @@ async function init(){
   posInp.onkeydown = e => { if (e.key === 'Enter') posInp.blur(); };
 
   window.addEventListener('beforeunload', () => {
-    try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData())); } catch (e){}
+    try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData(false))); } catch (e){}
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden'){
-      try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData())); } catch (e){}
+      try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(projectData(false))); } catch (e){}
     }
   });
 
