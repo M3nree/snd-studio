@@ -11,7 +11,7 @@
   --line:#2a2f3d; --line2:#3a4256;
   --accent:#ff9f1c; --accent2:#3ddc97; --danger:#ef476f;
   --text:#e8eaf0; --muted:#8892a6;
-  --kb-h:clamp(250px, 44vh, 460px);
+  --kb-h:clamp(190px, 30vh, 320px);
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
@@ -281,19 +281,23 @@ textarea{resize:vertical;line-height:1.5;}
 .kb-black .kb-pc{min-width:24px;height:24px;font-size:12.5px;
   background:#0a0c11;border:1px solid #39414f;color:#dfe5ef;box-shadow:none;}
 .kb-black.down .kb-pc{background:#1b6fb5;border-color:#2f8fd8;color:#fff;}
+.kb-pc:empty{display:none;}
 .kb-record{position:absolute;right:14px;top:-6px;font-size:10px;color:#ff2d55;font-weight:800;}
 body.kb-open .main{padding-bottom:calc(var(--kb-h) + 80px);}
 @media (max-width: 700px){
-  :root{--kb-h:clamp(160px, 32vh, 230px);}
+  :root{--kb-h:clamp(150px, 28vh, 240px);}
   .kb-hint{display:none;}
   body.kb-open .main{padding-bottom:calc(var(--kb-h) + 78px);}
-  .kb-pc{min-width:18px;height:18px;font-size:10px;padding:0 4px;}
-  .kb-black .kb-pc{min-width:17px;height:17px;font-size:9.5px;}
+  .kb-pc{min-width:17px;height:17px;font-size:9.5px;padding:0 3px;}
+  .kb-black .kb-pc{min-width:15px;height:15px;font-size:8.5px;padding:0 2px;}
   .kb-note{display:none;}
   .kb-white{padding-bottom:8px;gap:2px;}
   .kb-black{padding-bottom:8px;}
   .kb-stage{padding-top:6px;}
   .kb-stage::before{height:6px;}
+}
+@media (max-width: 480px){
+  .kb-pc{display:none;}
 }
 </style>
 </head>
@@ -301,7 +305,7 @@ body.kb-open .main{padding-bottom:calc(var(--kb-h) + 80px);}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.1</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.2</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -359,7 +363,7 @@ body.kb-open .main{padding-bottom:calc(var(--kb-h) + 80px);}
   <div class="kb-head">
     <span class="kb-title" id="kbTitle">Клавиши</span>
     <button id="kbRec" class="kb-rec"><span class="rdot"></span>Запись</button>
-    <span class="kb-hint" id="kbHint">Играй мышью или клавишами ПК: Z X C V B N M — низ, Q W E R T Y — верх</span>
+    <span class="kb-hint" id="kbHint">Играй мышью или с клавиатуры ПК: Z X C V B N M — ниже, Q W E R T Y — выше</span>
     <button id="kbClose" class="kb-close" style="margin-left:auto" title="Закрыть (Esc)">×</button>
   </div>
   <div class="kb-stage">
@@ -377,7 +381,7 @@ const MAX_BARS = 200;
 const MIN_NOTE_LEN = 0.2;
 let BARS = 4;
 let COLS = BARS * STEPS_PER_BAR;
-const ROWS = 24;
+const ROWS = 36;   // 3 октавы: ряд 0 = A4 … ряд 12 = A3 (220 Гц) … ряд 35 = A#1
 const CELL_H = 24;
 const BASE_CELL_W = 26;
 let CELL_W = BASE_CELL_W;
@@ -2721,7 +2725,7 @@ const SYSTEM_PROMPT = `Ты — музыкальный ИИ-ассистент �
 
 КООРДИНАТЫ:
 - col: 0..(bars*16-1). 1 такт = 16 шагов. Доли: 0,4,8,12.
-- row: 0..23. Меньше row = выше нота. 12 = A3.
+- row: 0..35. Меньше row = выше нота. 12 = A3. Диапазон: 0 (A4) — 35 (A#1).
   Бас 18-22, аккорды 8-14, мелодия 3-11.
 - length: минимум 0.2. Барабаны всегда 1.
 - vol: 0.05-1. Барабаны 0.7-1, аккорды 0.3-0.5, мелодия 0.5-0.8.
@@ -3026,8 +3030,9 @@ function renderExamplePrompts(){
    «Запись» → 3 секунды отсчёта → играешь, стрелка ползёт, ноты появляются сами. */
 const KB_BLACK = new Set([1, 4, 6, 9, 11]);              // полутона (от A) с чёрными клавишами: A# C# D# F# G#
 const KB_NAMES = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
-/* раскладка компьютерной клавиатуры: Z X C V B N M — нижняя октава (белые),
-   S D G H J — её чёрные, Q W E R T Y — верхняя октава, 2 3 5 6 — её чёрные */
+/* раскладка компьютерной клавиатуры: Z X C V B N M — средняя октава (C3–B3, белые),
+   S D G H J — её чёрные, Q W E R T Y — верхняя октава (C4–A4), 2 3 5 6 — её чёрные;
+   нижняя октава (C2–B2) играется мышью/касанием */
 const KB_PC_MAP = {
   KeyZ: 21, KeyX: 19, KeyC: 17, KeyV: 16, KeyB: 14, KeyN: 12, KeyM: 10,
   KeyS: 20, KeyD: 18, KeyG: 15, KeyH: 13, KeyJ: 11,
@@ -3087,18 +3092,27 @@ function buildKeyboard(){
     if (k.black){
       el.style.left = (wi * whiteW - whiteW * 0.31) + '%';
       el.style.width = (whiteW * 0.62) + '%';
-      el.appendChild(lab);
+      if (pcLabel) el.appendChild(lab);
     } else {
       el.style.width = whiteW + '%';
       const note = document.createElement('span');
       note.className = 'kb-note';
       note.textContent = name + oct;
       el.appendChild(note);
-      el.appendChild(lab);
+      if (pcLabel) el.appendChild(lab);
       wi++;
     }
     el.addEventListener('pointerdown', e => { e.preventDefault(); kbPress(k.row); });
     box.appendChild(el);
+  }
+}
+
+/* прокручиваем поле по вертикали, чтобы записанная нота была видна */
+function kbEnsureRowVisible(row){
+  const y = HEADER_H + row * CELL_H;
+  const top = gridWrap.scrollTop, vh = gridWrap.clientHeight;
+  if (y - CELL_H < top + HEADER_H || y + CELL_H * 2 > top + vh){
+    gridWrap.scrollTop = Math.max(0, y - Math.max(HEADER_H, (vh - CELL_H) / 2));
   }
 }
 
@@ -3136,6 +3150,7 @@ function kbPress(row){
     state.notes.push(note);
     kbTake.add(note.id);
     freshRecorded.set(note.id, ctx.currentTime + 0.45);   // живой звук уже сыграли — не дублируем
+    kbEnsureRowVisible(row);                               // нота не появится «за кадром»
   }
   kbHeld.set(row, { note, startCol: col });
   scheduleAutosave();
@@ -3229,7 +3244,7 @@ function updateKbRecUI(){
     hint.textContent = kbRecording
       ? 'Идёт запись — играй мышью или клавишами ПК, ноты появятся на поле'
       : (kbCountTimer ? 'Отсчёт: приготовься…'
-        : 'Играй мышью или клавишами ПК: Z X C V B N M — низ, Q W E R T Y — верх');
+        : 'Играй мышью или с клавиатуры ПК: Z X C V B N M — ниже, Q W E R T Y — выше');
   }
 }
 
