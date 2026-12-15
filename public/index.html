@@ -11,6 +11,7 @@
   --line:#2a2f3d; --line2:#3a4256;
   --accent:#ff9f1c; --accent2:#3ddc97; --danger:#ef476f;
   --text:#e8eaf0; --muted:#8892a6;
+  --kb-h:clamp(250px, 44vh, 460px);
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
@@ -248,46 +249,51 @@ textarea{resize:vertical;line-height:1.5;}
 .kb-close{margin-left:auto;background:none;border:1px solid var(--line2);color:var(--muted);
   width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:15px;line-height:1;}
 .kb-close:hover{color:var(--text);border-color:var(--muted);}
-.kb-keys{position:relative;height:180px;display:flex;gap:0;user-select:none;touch-action:none;}
-.kb-stage{position:relative;}
+.kb-keys{position:relative;height:var(--kb-h);display:flex;gap:0;user-select:none;touch-action:none;
+  box-shadow:inset 0 10px 20px rgba(0,0,0,.45);}
+.kb-stage{position:relative;padding-top:8px;}
+.kb-stage::before{content:'';position:absolute;top:0;left:0;right:0;height:8px;z-index:6;
+  background:linear-gradient(180deg,#6b1a28,#3a0c14);
+  border-top:1px solid #8f2b3c;border-bottom:1px solid #1a0509;
+  box-shadow:0 2px 5px rgba(0,0,0,.5);}
 .kb-count{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;
-  font-size:76px;font-weight:900;color:#fff;background:rgba(8,10,16,.55);
+  font-size:96px;font-weight:900;color:#fff;background:rgba(8,10,16,.55);
   text-shadow:0 4px 26px rgba(239,71,111,.95);pointer-events:none;border-radius:6px;}
 .kb-key{cursor:pointer;transition:transform .04s;}
 .kb-white{position:relative;height:100%;background:linear-gradient(180deg,#f7f8fa,#d9dee6);
   border:1px solid #b9c0cc;border-top:none;border-radius:0 0 7px 7px;
-  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;
-  padding-bottom:10px;font-size:10px;font-weight:700;color:#8b93a1;}
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;
+  padding-bottom:14px;font-size:10px;font-weight:700;color:#8b93a1;}
 .kb-white:hover{background:linear-gradient(180deg,#ffffff,#e6ebf2);}
 .kb-white.down{background:linear-gradient(180deg,#c9e4ff,#9fc9f5);transform:translateY(1px);}
 .kb-black{position:absolute;top:0;height:62%;z-index:3;
   background:linear-gradient(180deg,#2b3140,#0a0c11);border:1px solid #05070b;
   border-radius:0 0 5px 5px;box-shadow:0 3px 6px rgba(0,0,0,.55);
-  display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;}
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;}
 .kb-black:hover{background:linear-gradient(180deg,#3a4254,#12161e);}
 .kb-black.down{background:linear-gradient(180deg,#1b6fb5,#0d3f6b);transform:translateY(1px);}
 .kb-pc{display:inline-flex;align-items:center;justify-content:center;
-  min-width:22px;height:22px;padding:0 6px;border-radius:5px;
-  background:#c3cad6;color:#2a3040;font-size:11.5px;font-weight:800;
+  min-width:28px;height:28px;padding:0 7px;border-radius:6px;
+  background:#c3cad6;color:#2a3040;font-size:14px;font-weight:800;
   box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 1px 2px rgba(0,0,0,.25);}
 .kb-white.down .kb-pc{background:#1b6fb5;color:#fff;}
-.kb-note{font-size:9px;color:#8b93a1;font-weight:700;letter-spacing:.3px;}
-.kb-black .kb-pc{min-width:20px;height:20px;font-size:10.5px;
+.kb-note{font-size:10.5px;color:#8b93a1;font-weight:700;letter-spacing:.3px;}
+.kb-black .kb-pc{min-width:24px;height:24px;font-size:12.5px;
   background:#0a0c11;border:1px solid #39414f;color:#dfe5ef;box-shadow:none;}
 .kb-black.down .kb-pc{background:#1b6fb5;border-color:#2f8fd8;color:#fff;}
 .kb-record{position:absolute;right:14px;top:-6px;font-size:10px;color:#ff2d55;font-weight:800;}
-body.kb-open .main{padding-bottom:250px;}
+body.kb-open .main{padding-bottom:calc(var(--kb-h) + 80px);}
 @media (max-width: 700px){
-  .kb-keys{height:132px;} .kb-hint{display:none;}
-  body.kb-open .main{padding-bottom:200px;}
-  .kb-pc{min-width:17px;height:17px;font-size:9.5px;padding:0 4px;}
+  :root{--kb-h:clamp(160px, 32vh, 230px);}
+  .kb-hint{display:none;}
+  body.kb-open .main{padding-bottom:calc(var(--kb-h) + 78px);}
+  .kb-pc{min-width:18px;height:18px;font-size:10px;padding:0 4px;}
+  .kb-black .kb-pc{min-width:17px;height:17px;font-size:9.5px;}
   .kb-note{display:none;}
-  .kb-white{padding-bottom:7px;gap:2px;}
-  .kb-black{padding-bottom:7px;}
-}
-@media (min-width: 701px) and (min-height: 860px){
-  .kb-keys{height:210px;}
-  body.kb-open .main{padding-bottom:280px;}
+  .kb-white{padding-bottom:8px;gap:2px;}
+  .kb-black{padding-bottom:8px;}
+  .kb-stage{padding-top:6px;}
+  .kb-stage::before{height:6px;}
 }
 </style>
 </head>
@@ -295,7 +301,7 @@ body.kb-open .main{padding-bottom:250px;}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.0</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.1</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
