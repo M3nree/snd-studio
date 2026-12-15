@@ -305,7 +305,7 @@ body.kb-open .main{padding-bottom:calc(var(--kb-h) + 80px);}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.2</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.3</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -363,7 +363,7 @@ body.kb-open .main{padding-bottom:calc(var(--kb-h) + 80px);}
   <div class="kb-head">
     <span class="kb-title" id="kbTitle">Клавиши</span>
     <button id="kbRec" class="kb-rec"><span class="rdot"></span>Запись</button>
-    <span class="kb-hint" id="kbHint">Играй мышью или с клавиатуры ПК: Z X C V B N M — ниже, Q W E R T Y — выше</span>
+    <span class="kb-hint" id="kbHint">Жми клавишу ПК, подписанную на клавише пианино (1…0, Q…P, A…L, Z…M), или играй мышью</span>
     <button id="kbClose" class="kb-close" style="margin-left:auto" title="Закрыть (Esc)">×</button>
   </div>
   <div class="kb-stage">
@@ -381,7 +381,7 @@ const MAX_BARS = 200;
 const MIN_NOTE_LEN = 0.2;
 let BARS = 4;
 let COLS = BARS * STEPS_PER_BAR;
-const ROWS = 36;   // 3 октавы: ряд 0 = A4 … ряд 12 = A3 (220 Гц) … ряд 35 = A#1
+const ROWS = 36;   // 3 полные октавы: ряд 0 = B4 … ряд 14 = A3 (220 Гц) … ряд 35 = C2
 const CELL_H = 24;
 const BASE_CELL_W = 26;
 let CELL_W = BASE_CELL_W;
@@ -390,7 +390,7 @@ let W = COLS * CELL_W;
 const HEADER_H = 16;
 const H = HEADER_H + ROWS * CELL_H;
 const BASE_FREQ = 220;
-const CENTER_ROW = 12;
+const CENTER_ROW = 14;   // ряд A3 (220 Гц): сверху 2 ряда (A#4, B4) — пианино ровно C2..B4
 const AUTOSAVE_KEY = 'sndstudio_project_v1';
 
 let bufferDetuneSupported = false;
@@ -2093,7 +2093,7 @@ async function idbDel(id){
 }
 function projectData(includeAudio = true){
   return {
-    app: 'SND Studio', version: 16, bpm: state.bpm,
+    app: 'SND Studio', version: 17, bpm: state.bpm,
     zoomLevel, bars: BARS, playhead: state.playhead,
     notes: state.notes, selection: [...state.selection],
     customInstruments: customInstruments.map(ci => ({
@@ -2184,8 +2184,13 @@ async function loadProjectData(data, silent){
     COLS = BARS * STEPS_PER_BAR;
     updateGridSize(); updateBarsInput();
   }
+  // в старых проектах (version < 17) ряд 0 был A4; теперь ряд 0 — B4, ряд 2 — A4:
+  // сдвигаем ноты на 2 ряда вниз, чтобы высота звучания сохранилась
+  const rowShift = (data.version || 0) < 17 ? 2 : 0;
   state.notes = data.notes.map(n => ({
-    id: n.id, inst: n.inst, col: n.col, row: n.row, length: n.length || 1,
+    id: n.id, inst: n.inst, col: n.col,
+    row: Math.max(0, Math.min(ROWS - 1, (Number(n.row) || 0) + rowShift)),
+    length: n.length || 1,
     vol: n.vol ?? 0.8, pitch: n.pitch || 0, speed: n.speed || 1, bufferStart: n.bufferStart || 0,
   }));
   state.nextId = state.notes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
@@ -2447,6 +2452,8 @@ function handleHotkeys(e){
     if (state.playing) stopPlay();
     return;
   }
+  // пока открыто пианино, одиночные клавиши-ноты не должны переключать инструменты (V/M/S и т.п.)
+  if (kbIsOpen() && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && kbPcMap[e.code] !== undefined) return;
   const combo = eventToHotkey(e);
   if (!combo) return;
   for (const action in hotkeys){
@@ -2658,7 +2665,7 @@ function loadDemo(){
   const L = COLS;
   const put = (inst, col, row, len = 1, vol = 0.8) => {
     if (col >= L) return;
-    state.notes.push({ id: state.nextId++, inst, col, row, length: len, vol, pitch: 0, speed: 1, bufferStart: 0 });
+    state.notes.push({ id: state.nextId++, inst, col, row: row + 2, length: len, vol, pitch: 0, speed: 1, bufferStart: 0 });
   };
   for (let i = 0; i < L; i += 8) put('drm_kick', i, 18, 1, 0.95);
   for (let i = 4; i < L; i += 8) put('drm_snare', i, 16, 1, 0.7);
@@ -2725,8 +2732,8 @@ const SYSTEM_PROMPT = `Ты — музыкальный ИИ-ассистент �
 
 КООРДИНАТЫ:
 - col: 0..(bars*16-1). 1 такт = 16 шагов. Доли: 0,4,8,12.
-- row: 0..35. Меньше row = выше нота. 12 = A3. Диапазон: 0 (A4) — 35 (A#1).
-  Бас 18-22, аккорды 8-14, мелодия 3-11.
+- row: 0..35. Меньше row = выше нота. 14 = A3. Диапазон: 0 (B4) — 35 (C2).
+  Бас 20-24, аккорды 10-16, мелодия 5-13.
 - length: минимум 0.2. Барабаны всегда 1.
 - vol: 0.05-1. Барабаны 0.7-1, аккорды 0.3-0.5, мелодия 0.5-0.8.
 
@@ -2734,9 +2741,9 @@ const SYSTEM_PROMPT = `Ты — музыкальный ИИ-ассистент �
 - Kick: шаги 0 и 8 (для электроники ещё 4, 12).
 - Snare: шаги 4 и 12.
 - Hat: чётные шаги или все (электроника).
-- Бас: корни аккордов на 0 и 8, row 18-22.
+- Бас: корни аккордов на 0 и 8, row 20-24.
 - Аккорды: трезвучия (root+терция+квинта) на шаге 0, длина 4-8.
-- Мелодия: пентатоника или гамма тональности, соседние ноты на шаг ±1-2 по гамме, row 3-11.
+- Мелодия: пентатоника или гамма тональности, соседние ноты на шаг ±1-2 по гамме, row 5-13.
 
 ДОСТУПНЫЕ ИНСТРУМЕНТЫ (используй только эти id):
 ${INST_DEFS.map(i => `- ${i.id} (${i.name})`).join('\n')}
@@ -3030,18 +3037,20 @@ function renderExamplePrompts(){
    «Запись» → 3 секунды отсчёта → играешь, стрелка ползёт, ноты появляются сами. */
 const KB_BLACK = new Set([1, 4, 6, 9, 11]);              // полутона (от A) с чёрными клавишами: A# C# D# F# G#
 const KB_NAMES = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
-/* раскладка компьютерной клавиатуры: Z X C V B N M — средняя октава (C3–B3, белые),
-   S D G H J — её чёрные, Q W E R T Y — верхняя октава (C4–A4), 2 3 5 6 — её чёрные;
-   нижняя октава (C2–B2) играется мышью/касанием */
-const KB_PC_MAP = {
-  KeyZ: 21, KeyX: 19, KeyC: 17, KeyV: 16, KeyB: 14, KeyN: 12, KeyM: 10,
-  KeyS: 20, KeyD: 18, KeyG: 15, KeyH: 13, KeyJ: 11,
-  KeyQ: 9, KeyW: 7, KeyE: 5, KeyR: 4, KeyT: 2, KeyY: 0,
-  Digit2: 8, Digit3: 6, Digit5: 3, Digit6: 1,
-};
-const KB_ROW_LABEL = {};
-for (const code in KB_PC_MAP){
-  KB_ROW_LABEL[KB_PC_MAP[code]] = code.replace('Key', '').replace('Digit', '').replace('Comma', ',');
+/* все 36 клавиш пианино (3 октавы, C2–B4) играются с клавиатуры ПК.
+   Клавиши ПК слева направо = слева направо на пианино:
+   1 2 3 4 5 6 7 8 9 0 q w e r t y u i o p a s d f g h j k l z x c v b n m */
+const KB_PC_ORDER = [
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0',
+  'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP',
+  'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL',
+  'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM',
+];
+const kbPcMap = {};                     // code клавиши ПК -> row
+const KB_ROW_LABEL = {};                // row -> подпись клавиши ПК
+function kbPcLabel(code){
+  const c = code.replace('Key', '').replace('Digit', '');
+  return /^[a-z]$/.test(c) ? c.toUpperCase() : c;
 }
 let kbInstId = 'pno_piano';
 let kbRecording = false;
@@ -3074,6 +3083,15 @@ function buildKeyboard(){
   // клавиатура начинается с ноты «до» и заканчивается белой клавишей — как у пианино
   while (keys.length && ((keys[0].s % 12) + 12) % 12 !== 3) keys.shift();
   while (keys.length && keys[keys.length - 1].black) keys.pop();
+  // каждой клавише пианино (слева направо = от низких к высоким) — своя клавиша ПК
+  for (const code in kbPcMap) delete kbPcMap[code];
+  for (const row in KB_ROW_LABEL) delete KB_ROW_LABEL[row];
+  keys.forEach((k, i) => {
+    const code = KB_PC_ORDER[i];
+    if (!code) return;
+    kbPcMap[code] = k.row;
+    KB_ROW_LABEL[k.row] = kbPcLabel(code);
+  });
   const whiteCount = keys.filter(k => !k.black).length || 1;
   const whiteW = 100 / whiteCount;
   let wi = 0;
@@ -3205,7 +3223,7 @@ function kbOnKeyDown(e){
   if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
   if (document.querySelector('.overlay')) return;          // открыт диалог — не мешаем
   if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  const row = KB_PC_MAP[e.code];
+  const row = kbPcMap[e.code];
   if (row === undefined) return;
   e.preventDefault();
   if (e.repeat) return;
@@ -3214,7 +3232,7 @@ function kbOnKeyDown(e){
 
 function kbOnKeyUp(e){
   if (!kbIsOpen()) return;
-  const row = KB_PC_MAP[e.code];
+  const row = kbPcMap[e.code];
   if (row === undefined) return;
   e.preventDefault();
   kbReleaseRow(row);
@@ -3244,7 +3262,7 @@ function updateKbRecUI(){
     hint.textContent = kbRecording
       ? 'Идёт запись — играй мышью или клавишами ПК, ноты появятся на поле'
       : (kbCountTimer ? 'Отсчёт: приготовься…'
-        : 'Играй мышью или с клавиатуры ПК: Z X C V B N M — ниже, Q W E R T Y — выше');
+        : 'Жми клавишу ПК, подписанную на клавише пианино (1…0, Q…P, A…L, Z…M), или играй мышью');
   }
 }
 
