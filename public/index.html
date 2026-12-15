@@ -228,16 +228,16 @@ textarea{resize:vertical;line-height:1.5;}
 }
 
 /* ===== режим клавиш (двойной клик по пианино) ===== */
-.keybd{position:fixed;left:0;right:0;bottom:0;z-index:1400;padding:8px 12px 12px;
+.keybd{position:fixed;left:0;right:0;bottom:0;z-index:1400;padding:10px 14px 14px;
   background:linear-gradient(180deg,#161b25,#0b0e14);border-top:1px solid var(--line2);
   box-shadow:0 -14px 44px rgba(0,0,0,.65);display:none;}
 .keybd.open{display:block;}
-.kb-head{display:flex;align-items:center;gap:10px;margin-bottom:9px;flex-wrap:wrap;}
-.kb-title{font-weight:800;font-size:13px;color:var(--text);letter-spacing:.3px;}
+.kb-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+.kb-title{font-weight:800;font-size:14px;color:var(--text);letter-spacing:.3px;}
 .kb-title b{color:var(--accent);}
-.kb-hint{font-size:11px;color:var(--muted);}
+.kb-hint{font-size:11.5px;color:var(--muted);}
 .kb-rec{display:flex;align-items:center;gap:7px;background:#1a1116;border:1px solid #5a2530;
-  color:#ffb4b4;padding:6px 13px;border-radius:7px;font-weight:800;font-size:12px;cursor:pointer;}
+  color:#ffb4b4;padding:7px 15px;border-radius:7px;font-weight:800;font-size:12.5px;cursor:pointer;}
 .kb-rec .rdot{width:9px;height:9px;border-radius:50%;background:#ef476f;box-shadow:0 0 0 0 rgba(239,71,111,.6);}
 .kb-rec:hover{background:#241419;border-color:#8b3a4a;}
 .kb-rec.counting{border-color:#ffd166;color:#ffd166;animation:kbpulse 1s infinite;}
@@ -248,28 +248,46 @@ textarea{resize:vertical;line-height:1.5;}
 .kb-close{margin-left:auto;background:none;border:1px solid var(--line2);color:var(--muted);
   width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:15px;line-height:1;}
 .kb-close:hover{color:var(--text);border-color:var(--muted);}
-.kb-keys{position:relative;height:108px;display:flex;gap:0;user-select:none;touch-action:none;}
+.kb-keys{position:relative;height:180px;display:flex;gap:0;user-select:none;touch-action:none;}
 .kb-stage{position:relative;}
 .kb-count{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;
-  font-size:56px;font-weight:900;color:#fff;background:rgba(8,10,16,.55);
+  font-size:76px;font-weight:900;color:#fff;background:rgba(8,10,16,.55);
   text-shadow:0 4px 26px rgba(239,71,111,.95);pointer-events:none;border-radius:6px;}
 .kb-key{cursor:pointer;transition:transform .04s;}
 .kb-white{position:relative;height:100%;background:linear-gradient(180deg,#f7f8fa,#d9dee6);
-  border:1px solid #b9c0cc;border-top:none;border-radius:0 0 6px 6px;
-  display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;
-  font-size:9px;font-weight:700;color:#8b93a1;}
+  border:1px solid #b9c0cc;border-top:none;border-radius:0 0 7px 7px;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;
+  padding-bottom:10px;font-size:10px;font-weight:700;color:#8b93a1;}
 .kb-white:hover{background:linear-gradient(180deg,#ffffff,#e6ebf2);}
 .kb-white.down{background:linear-gradient(180deg,#c9e4ff,#9fc9f5);transform:translateY(1px);}
-.kb-black{position:absolute;top:0;height:63%;z-index:3;
+.kb-black{position:absolute;top:0;height:62%;z-index:3;
   background:linear-gradient(180deg,#2b3140,#0a0c11);border:1px solid #05070b;
-  border-radius:0 0 4px 4px;box-shadow:0 3px 6px rgba(0,0,0,.55);}
+  border-radius:0 0 5px 5px;box-shadow:0 3px 6px rgba(0,0,0,.55);
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;}
 .kb-black:hover{background:linear-gradient(180deg,#3a4254,#12161e);}
 .kb-black.down{background:linear-gradient(180deg,#1b6fb5,#0d3f6b);transform:translateY(1px);}
+.kb-pc{display:inline-flex;align-items:center;justify-content:center;
+  min-width:22px;height:22px;padding:0 6px;border-radius:5px;
+  background:#c3cad6;color:#2a3040;font-size:11.5px;font-weight:800;
+  box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 1px 2px rgba(0,0,0,.25);}
+.kb-white.down .kb-pc{background:#1b6fb5;color:#fff;}
+.kb-note{font-size:9px;color:#8b93a1;font-weight:700;letter-spacing:.3px;}
+.kb-black .kb-pc{min-width:20px;height:20px;font-size:10.5px;
+  background:#0a0c11;border:1px solid #39414f;color:#dfe5ef;box-shadow:none;}
+.kb-black.down .kb-pc{background:#1b6fb5;border-color:#2f8fd8;color:#fff;}
 .kb-record{position:absolute;right:14px;top:-6px;font-size:10px;color:#ff2d55;font-weight:800;}
-body.kb-open .main{padding-bottom:150px;}
+body.kb-open .main{padding-bottom:250px;}
 @media (max-width: 700px){
-  .kb-keys{height:88px;} .kb-hint{display:none;}
-  body.kb-open .main{padding-bottom:130px;}
+  .kb-keys{height:132px;} .kb-hint{display:none;}
+  body.kb-open .main{padding-bottom:200px;}
+  .kb-pc{min-width:17px;height:17px;font-size:9.5px;padding:0 4px;}
+  .kb-note{display:none;}
+  .kb-white{padding-bottom:7px;gap:2px;}
+  .kb-black{padding-bottom:7px;}
+}
+@media (min-width: 701px) and (min-height: 860px){
+  .kb-keys{height:210px;}
+  body.kb-open .main{padding-bottom:280px;}
 }
 </style>
 </head>
@@ -277,7 +295,7 @@ body.kb-open .main{padding-bottom:150px;}
 <div id="app">
   <div class="topbar">
     <div class="logo">SND <span>Studio</span><small>SEQUENCER</small></div>
-    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.5.0</div>
+    <div id="siteVersion" style="font-size:9px;color:var(--muted);margin-left:-4px;margin-top:10px;opacity:.7;">v2.6.0</div>
     <button id="btnPlay" class="primary">▶ Играть</button>
     <div class="num-box" title="Темп"><span>BPM</span><input type="number" id="bpmInput" value="120" min="40" max="240" step="1" inputmode="numeric"></div>
     <div class="num-box" title="Длина трека"><span>ТАКТЫ</span><input type="number" id="barsInput" value="4" min="1" max="200" step="1" inputmode="numeric"></div>
@@ -335,7 +353,7 @@ body.kb-open .main{padding-bottom:150px;}
   <div class="kb-head">
     <span class="kb-title" id="kbTitle">Клавиши</span>
     <button id="kbRec" class="kb-rec"><span class="rdot"></span>Запись</button>
-    <span class="kb-hint" id="kbHint">Нажми «Запись»: 3 секунды отсчёта — и играй</span>
+    <span class="kb-hint" id="kbHint">Играй мышью или клавишами ПК: Z X C V B N M — низ, Q W E R T Y — верх</span>
     <button id="kbClose" class="kb-close" style="margin-left:auto" title="Закрыть (Esc)">×</button>
   </div>
   <div class="kb-stage">
@@ -3000,8 +3018,20 @@ function renderExamplePrompts(){
 /* ================================================== режим клавиш */
 /* Двойной клик по «Пианино»/«Фортепиано» открывает клавиатуру внизу экрана.
    «Запись» → 3 секунды отсчёта → играешь, стрелка ползёт, ноты появляются сами. */
-const KB_BLACK = new Set([1, 3, 6, 8, 10]);              // полутона (от A) с чёрными клавишами
+const KB_BLACK = new Set([1, 4, 6, 9, 11]);              // полутона (от A) с чёрными клавишами: A# C# D# F# G#
 const KB_NAMES = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
+/* раскладка компьютерной клавиатуры: Z X C V B N M — нижняя октава (белые),
+   S D G H J — её чёрные, Q W E R T Y — верхняя октава, 2 3 5 6 — её чёрные */
+const KB_PC_MAP = {
+  KeyZ: 21, KeyX: 19, KeyC: 17, KeyV: 16, KeyB: 14, KeyN: 12, KeyM: 10,
+  KeyS: 20, KeyD: 18, KeyG: 15, KeyH: 13, KeyJ: 11,
+  KeyQ: 9, KeyW: 7, KeyE: 5, KeyR: 4, KeyT: 2, KeyY: 0,
+  Digit2: 8, Digit3: 6, Digit5: 3, Digit6: 1,
+};
+const KB_ROW_LABEL = {};
+for (const code in KB_PC_MAP){
+  KB_ROW_LABEL[KB_PC_MAP[code]] = code.replace('Key', '').replace('Digit', '').replace('Comma', ',');
+}
 let kbInstId = 'pno_piano';
 let kbRecording = false;
 let kbCountTimer = null;
@@ -3030,8 +3060,8 @@ function buildKeyboard(){
   for (let s = lo; s <= hi; s++){
     keys.push({ s, row: CENTER_ROW - s, black: KB_BLACK.has(((s % 12) + 12) % 12) });
   }
-  // клавиатура должна начинаться и заканчиваться белой клавишей — как у настоящего пианино
-  while (keys.length && keys[0].black) keys.shift();
+  // клавиатура начинается с ноты «до» и заканчивается белой клавишей — как у пианино
+  while (keys.length && ((keys[0].s % 12) + 12) % 12 !== 3) keys.shift();
   while (keys.length && keys[keys.length - 1].black) keys.pop();
   const whiteCount = keys.filter(k => !k.black).length || 1;
   const whiteW = 100 / whiteCount;
@@ -3043,13 +3073,22 @@ function buildKeyboard(){
     const pc = ((k.s % 12) + 12) % 12;
     const name = KB_NAMES[pc];
     const oct = 3 + Math.floor((k.s + 9) / 12);
-    el.title = name + oct;
+    const pcLabel = KB_ROW_LABEL[k.row] || '';
+    el.title = name + oct + (pcLabel ? ' — клавиша ' + pcLabel : '');
+    const lab = document.createElement('span');
+    lab.className = 'kb-pc';
+    lab.textContent = pcLabel;
     if (k.black){
       el.style.left = (wi * whiteW - whiteW * 0.31) + '%';
       el.style.width = (whiteW * 0.62) + '%';
+      el.appendChild(lab);
     } else {
       el.style.width = whiteW + '%';
-      if (name === 'C') el.textContent = 'C' + oct;
+      const note = document.createElement('span');
+      note.className = 'kb-note';
+      note.textContent = name + oct;
+      el.appendChild(note);
+      el.appendChild(lab);
       wi++;
     }
     el.addEventListener('pointerdown', e => { e.preventDefault(); kbPress(k.row); });
@@ -3122,13 +3161,42 @@ function kbFinalizeHeld(row){
   scheduleAutosave();
 }
 
+function kbReleaseRow(row){
+  const el = kbDown.get(row);
+  if (el) el.classList.remove('down');
+  kbDown.delete(row);
+  kbFinalizeHeld(row);
+}
+
 function kbReleaseAll(){
-  for (const row of [...kbDown.keys()]){
-    const el = kbDown.get(row);
-    if (el) el.classList.remove('down');
-    kbDown.delete(row);
-    kbFinalizeHeld(row);
-  }
+  for (const row of [...kbDown.keys()]) kbReleaseRow(row);
+}
+
+function kbIsOpen(){
+  const el = document.getElementById('keybd');
+  return !!el && el.classList.contains('open');
+}
+
+/* игра с компьютерной клавиатуры (работает, когда панель открыта) */
+function kbOnKeyDown(e){
+  if (!kbIsOpen()) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
+  if (document.querySelector('.overlay')) return;          // открыт диалог — не мешаем
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const row = KB_PC_MAP[e.code];
+  if (row === undefined) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  kbPress(row);
+}
+
+function kbOnKeyUp(e){
+  if (!kbIsOpen()) return;
+  const row = KB_PC_MAP[e.code];
+  if (row === undefined) return;
+  e.preventDefault();
+  kbReleaseRow(row);
 }
 
 function kbWrapTake(){
@@ -3153,8 +3221,9 @@ function updateKbRecUI(){
   const hint = document.getElementById('kbHint');
   if (hint){
     hint.textContent = kbRecording
-      ? 'Идёт запись — играй по клавишам, ноты появятся на поле'
-      : (kbCountTimer ? 'Отсчёт: приготовься…' : 'Нажми «Запись»: 3 секунды отсчёта — и играй');
+      ? 'Идёт запись — играй мышью или клавишами ПК, ноты появятся на поле'
+      : (kbCountTimer ? 'Отсчёт: приготовься…'
+        : 'Играй мышью или клавишами ПК: Z X C V B N M — низ, Q W E R T Y — верх');
   }
 }
 
@@ -3214,6 +3283,7 @@ function kbStopRecording(stopPlayToo){
 
 function kbToggleRecord(){
   try { const ctx = ac(); ctx.resume(); } catch (e){}   // разблокируем звук прямо по клику
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (kbRecording){ kbStopRecording(false); toast('Запись завершена'); return; }
   if (kbCountTimer){ kbCancelCountdown(); return; }
   kbStartCountdown();
@@ -3241,6 +3311,9 @@ function closeKeyboard(){
 
 document.addEventListener('pointerup', kbReleaseAll);
 document.addEventListener('pointercancel', kbReleaseAll);
+window.addEventListener('keydown', kbOnKeyDown);
+window.addEventListener('keyup', kbOnKeyUp);
+window.addEventListener('blur', kbReleaseAll);
 
 /* ================================================== init */
 async function init(){
